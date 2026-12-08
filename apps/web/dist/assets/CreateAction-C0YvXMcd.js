@@ -1,0 +1,1 @@
+import{j as r}from"./data-BEKm_zJ2.js";import{d as i,e,am as s}from"./mui-CKMsyxgo.js";function n({label:o,onClick:t}){return r.jsx(i,{title:o,children:r.jsx(e,{color:"primary",onClick:t,"aria-label":o,sx:{border:1,borderColor:"divider"},children:r.jsx(s,{})})})}export{n as C};
