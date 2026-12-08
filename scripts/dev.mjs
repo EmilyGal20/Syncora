@@ -1,5 +1,6 @@
 import {spawn,spawnSync} from 'node:child_process'
 import {watch} from 'node:fs'
+import {createServer} from 'node:net'
 import path from 'node:path'
 
 const mode=process.argv[2]??'all'
@@ -50,9 +51,26 @@ function track(name,child){
   })
 }
 
-function start(name){
+function canBind(host,port){
+  return new Promise(resolve=>{
+    const server=createServer()
+    server.once('error',()=>resolve(false))
+    server.listen(port,host,()=>server.close(()=>resolve(true)))
+  })
+}
+
+async function frontendHost(){
+  if(await canBind('0.0.0.0',8600))return '0.0.0.0'
+  if(await canBind('127.0.0.1',8600)){
+    console.error('Port 8600 is already bound on this computer\'s network address, so the frontend is starting at http://127.0.0.1:8600. The development port is unchanged.')
+    return '127.0.0.1'
+  }
+  return '0.0.0.0'
+}
+
+function start(name,extraEnv){
   const [command,args]=name==='api'?apiCommand():commands[name]
-  const child=spawn(command,args,{cwd:root,env:process.env,stdio:'inherit',windowsHide:true})
+  const child=spawn(command,args,{cwd:name==='frontend'?path.join(root,'apps','web'):root,env:extraEnv?{...process.env,...extraEnv}:process.env,stdio:'inherit',windowsHide:true})
   if(name==='api')apiChild=child
   track(name,child)
   return child
@@ -81,7 +99,12 @@ function scheduleReload(filename){
   reloadTimer=setTimeout(()=>restartApi(filename),400)
 }
 
-for(const name of selected)start(name)
+const webHost=selected.includes('frontend')?await frontendHost():'0.0.0.0'
+if(selected.includes('frontend')){
+  const vite=path.join(root,'apps','web','node_modules','vite','bin','vite.js')
+  commands.frontend=[process.execPath,[vite,'--host',webHost,'--port','8600']]
+}
+for(const name of selected)start(name,name==='frontend'?{SYNCORA_WEB_HOST:webHost}:undefined)
 
 if(windows&&selected.includes('api')){
   watch(path.join(root,'apps','api'),{recursive:true},(_event,filename)=>{

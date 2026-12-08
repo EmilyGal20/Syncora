@@ -21,7 +21,7 @@ export default defineConfig({
   },
   server: {
     fs: { allow: [repoRoot] },
-    host: '0.0.0.0',
+    host: process.env.SYNCORA_WEB_HOST || '0.0.0.0',
     port: 8600,
     strictPort: true,
     proxy: {

@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import get_settings
@@ -51,7 +52,14 @@ async def load_settings(db: AsyncSession) -> PlatformSettings:
         private_access_message="Syncora is currently operating in private access mode. An authorized invitation is required to access the platform.",
     )
     db.add(row)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = await db.get(PlatformSettings, "platform")
+        if existing:
+            return existing
+        raise
     await db.refresh(row)
     return row
 
