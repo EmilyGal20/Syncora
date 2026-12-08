@@ -113,6 +113,29 @@ def access_scope(user: User, code: str) -> str | None:
     return None
 
 
+def explicit_scope(user: User, code: str) -> str | None:
+    grants = [grant for grant in getattr(user, "_access_grants", []) if getattr(getattr(grant, "permission", None), "code", None) == code]
+    direct = [grant for grant in grants if grant.principal_type == "user"]
+    if any(grant.effect == "deny" for grant in direct):
+        return None
+    direct_allow = [grant.scope for grant in direct if grant.effect == "allow"]
+    if direct_allow:
+        return max(direct_allow, key=lambda value: SCOPE_RANK[value])
+    role_scopes = [grant.scope for grant in grants if grant.principal_type == "role" and grant.effect == "allow"]
+    if role_scopes:
+        return max(role_scopes, key=lambda value: SCOPE_RANK[value])
+    return None
+
+
+def require_platform(code: str) -> Callable:
+    async def dependency(user: User = Depends(current_user)) -> User:
+        if not user.is_platform_admin or explicit_scope(user, code) is None:
+            raise HTTPException(status_code=403, detail=f"Platform permission required: {code}")
+        return user
+
+    return dependency
+
+
 def require_permission(code: str) -> Callable:
     async def dependency(user: User = Depends(current_user)) -> User:
         if access_scope(user, code) is None:

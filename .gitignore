@@ -1,4 +1,6 @@
 .env
+.env.production
+.env.*.local
 .venv/
 __pycache__/
 .pytest_cache/
@@ -6,8 +8,6 @@ __pycache__/
 *.py[cod]
 node_modules/
 dist/
-!apps/web/dist/
-!apps/web/dist/**
 *.tsbuildinfo
 apps/web/vite.config.js
 apps/web/vite.config.d.ts
@@ -25,4 +25,6 @@ obj/
 *.sqlite3
 *.db-shm
 *.db-wal
+backups/
+runtime/
 .dev-server.*.log

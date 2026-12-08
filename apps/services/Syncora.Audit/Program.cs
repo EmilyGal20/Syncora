@@ -13,7 +13,7 @@ builder.Services.AddDbContext<AuditDb>(options => {
 builder.Services.AddHealthChecks();
 builder.Services.AddEndpointsApiExplorer();
 var app = builder.Build();
-if (app.Environment.IsDevelopment()) {
+if (app.Environment.IsDevelopment() || !sqlite) {
     using var scope = app.Services.CreateScope();
     var database = scope.ServiceProvider.GetRequiredService<AuditDb>().Database;
     if (sqlite) await database.EnsureCreatedAsync(); else await database.MigrateAsync();

@@ -110,6 +110,15 @@ async def role_access(actor: User = Depends(require_permission("roles.manage")),
 async def replace_grants(
     db: AsyncSession, actor: User, principal_type: str, principal_id: str, grants: list[GrantInput]
 ):
+    from ..platform_permissions import PLATFORM_ONLY
+
+    if any(item.permission_code in PLATFORM_ONLY for item in grants):
+        if not actor.is_platform_admin or principal_type != "user":
+            grants = [item for item in grants if item.permission_code not in PLATFORM_ONLY]
+        else:
+            target = await db.get(User, principal_id)
+            if not target or not target.is_platform_admin:
+                grants = [item for item in grants if item.permission_code not in PLATFORM_ONLY]
     previous = list(
         (
             await db.scalars(

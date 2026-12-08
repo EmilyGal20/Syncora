@@ -10,6 +10,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import record_audit
+from ..platform_permissions import PLATFORM_ONLY
+from ..email_delivery import notify_support
 from ..database import get_db
 from ..dependencies import access_scope, current_user, require_permission
 from ..infrastructure.mongodb.models import SupportMessageDocument
@@ -169,6 +171,7 @@ async def create_personal_workspace(db: AsyncSession, request: RegistrationReque
         [
             AccessGrant(organization_id=org.id, principal_type="role", principal_id=admin_role.id, permission_id=item.id, scope="ORGANIZATION", effect="allow")
             for item in permissions
+            if item.code not in PLATFORM_ONLY
         ]
     )
     db.add_all(
@@ -363,6 +366,13 @@ async def reject_registration(request_id: str, body: RegistrationReject, actor: 
     return {"status": value.status}
 
 
+async def _email_support(subject: str, body: str) -> None:
+    try:
+        await notify_support(f"Syncora support: {subject}", body)
+    except Exception:
+        return
+
+
 async def optional_user(credentials: HTTPAuthorizationCredentials | None, db: AsyncSession) -> User | None:
     return await current_user(credentials, db) if credentials else None
 
@@ -379,6 +389,7 @@ async def create_guest_support(body: SupportTicketInput, request: Request, db: A
     await db.commit()
     for notification, admin in notifications:
         await realtime_hub.publish(admin.organization_id, "support.created", {"ticket_id": ticket.id}, {admin.id});await realtime_hub.publish(admin.organization_id, "notification.created", notification_json(notification), {admin.id})
+    await _email_support(ticket.subject, ticket.description)
     return {"id": ticket.id, "access_token": raw_token, "status": ticket.status}
 
 
@@ -390,6 +401,7 @@ async def create_user_support(body: SupportTicketInput, actor: User = Depends(cu
     await db.commit()
     for notification, admin in notifications:
         await realtime_hub.publish(admin.organization_id, "support.created", {"ticket_id": ticket.id}, {admin.id});await realtime_hub.publish(admin.organization_id, "notification.created", notification_json(notification), {admin.id})
+    await _email_support(ticket.subject, ticket.description)
     return ticket_json(ticket)
 
 

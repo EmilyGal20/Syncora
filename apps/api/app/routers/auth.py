@@ -19,6 +19,19 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 settings = get_settings()
 
 
+def refresh_cookie_params() -> dict:
+    secure = settings.cookie_secure if settings.cookie_secure is not None else settings.environment == "production"
+    samesite = settings.cookie_samesite.lower()
+    if samesite not in {"lax", "strict", "none"}:
+        samesite = "lax"
+    if samesite == "none":
+        secure = True
+    params: dict = {"httponly": True, "secure": secure, "samesite": samesite, "path": "/api/v1/auth"}
+    if settings.cookie_domain.strip():
+        params["domain"] = settings.cookie_domain.strip()
+    return params
+
+
 def user_summary(user: User) -> UserSummary:
     workspace = user._workspace
     return UserSummary(
@@ -63,17 +76,11 @@ async def issue_tokens(
         )
     )
     await db.commit()
-    secure_cookie = (
-        settings.cookie_secure if settings.cookie_secure is not None else settings.environment == "production"
-    )
     response.set_cookie(
         "syncora_refresh",
         raw,
-        httponly=True,
-        secure=secure_cookie,
-        samesite="lax",
-        path="/api/v1/auth",
         max_age=settings.refresh_token_days * 86400,
+        **refresh_cookie_params(),
     )
     return TokenResponse(
         access_token=create_access_token(user.id, workspace_id), expires_in=settings.access_token_minutes * 60
@@ -155,7 +162,7 @@ async def logout(
     if saved and not saved.revoked_at:
         saved.revoked_at = datetime.now(UTC)
         await db.commit()
-    response.delete_cookie("syncora_refresh", path="/api/v1/auth")
+    response.delete_cookie("syncora_refresh", **refresh_cookie_params())
     response.status_code = 204
     return response
 

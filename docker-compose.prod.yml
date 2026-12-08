@@ -1,0 +1,130 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-syncora}
+      POSTGRES_USER: ${POSTGRES_USER:-syncora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    volumes:
+      - syncora_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-syncora} -d ${POSTGRES_DB:-syncora}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - syncora_mongo:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  audit:
+    build: apps/services/Syncora.Audit
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8501
+      AUDIT_DATABASE_URL: ${AUDIT_DATABASE_URL:?Set AUDIT_DATABASE_URL in .env.production}
+      AUDIT_SERVICE_KEY: ${AUDIT_SERVICE_KEY:?Set AUDIT_SERVICE_KEY in .env.production}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  api:
+    build: apps/api
+    restart: unless-stopped
+    logging: *logging
+    env_file: .env.production
+    environment:
+      ENVIRONMENT: production
+      AUDIT_SERVICE_URL: http://audit:8501
+    volumes:
+      - syncora_storage:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      audit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8500/health', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  web:
+    build:
+      context: apps/web
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-https://api.syncora.life}
+        VITE_API_URL: ${VITE_API_URL:-https://api.syncora.life}
+        VITE_APP_URL: ${VITE_APP_URL:-https://app.syncora.life}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+volumes:
+  syncora_pg: {}
+  syncora_mongo: {}
+  syncora_storage: {}
+  caddy_data: {}
+  caddy_config: {}

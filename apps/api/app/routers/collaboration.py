@@ -295,6 +295,15 @@ async def realtime(websocket: WebSocket):
             if not user.is_platform_admin or not membership:
                 await websocket.close(code=4403)
                 return
+        from ..access_control import gate_decision, load_settings, private_session_open, request_is_local
+
+        row = await load_settings(db)
+        admitted = await private_session_open(db, websocket.cookies.get("syncora_private_access"))
+        peer = websocket.client.host if websocket.client else ""
+        loopback = request_is_local(peer, websocket.headers.get("host"), websocket.headers.get("x-forwarded-for"))
+        if gate_decision(mode=row.visibility_mode, maintenance=row.maintenance_enabled, admitted=admitted, platform_admin=user.is_platform_admin, loopback=loopback) != "allow":
+            await websocket.close(code=4403)
+            return
     await realtime_hub.connect(workspace_id, user_id, websocket)
     try:
         while True:

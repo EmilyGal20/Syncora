@@ -567,3 +567,120 @@ class BookingRequest(Base, TimestampMixin):
     rejection_reason: Mapped[str] = mapped_column(Text, default="")
     reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     messages: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class PlatformSettings(Base):
+    __tablename__ = "platform_settings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: "platform")
+    visibility_mode: Mapped[str] = mapped_column(String(16), default="private")
+    maintenance_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    maintenance_manual: Mapped[bool] = mapped_column(Boolean, default=False)
+    maintenance_message: Mapped[str] = mapped_column(Text, default="")
+    maintenance_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    private_access_message: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    updated_by: Mapped[str | None] = mapped_column(String(36))
+
+
+class PrivateAccessLink(Base):
+    __tablename__ = "private_access_links"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(160))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    token_prefix: Mapped[str] = mapped_column(String(12))
+    organization_id: Mapped[str | None] = mapped_column(ForeignKey("organizations.id"))
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    max_uses: Mapped[int | None] = mapped_column()
+    use_count: Mapped[int] = mapped_column(default=0)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    inactive: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class PrivateAccessSession(Base):
+    __tablename__ = "private_access_sessions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4)
+    link_id: Mapped[str | None] = mapped_column(ForeignKey("private_access_links.id"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class PrivateAccessUse(Base):
+    __tablename__ = "private_access_uses"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4)
+    link_id: Mapped[str] = mapped_column(ForeignKey("private_access_links.id"), index=True)
+    used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    outcome: Mapped[str] = mapped_column(String(32))
+
+
+class DevelopmentAgent(Base):
+    __tablename__ = "development_agents"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(120))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class RepositorySnapshot(Base):
+    __tablename__ = "repository_snapshots"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4)
+    agent_id: Mapped[str] = mapped_column(ForeignKey("development_agents.id"), index=True)
+    branch: Mapped[str] = mapped_column(String(240))
+    commit_sha: Mapped[str] = mapped_column(String(64))
+    dirty: Mapped[bool] = mapped_column(Boolean, default=False)
+    ahead: Mapped[int] = mapped_column(default=0)
+    behind: Mapped[int] = mapped_column(default=0)
+    changed_files: Mapped[int] = mapped_column(default=0)
+    status: Mapped[str] = mapped_column(String(64))
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class ReleaseRecord(Base):
+    __tablename__ = "release_records"
+    __table_args__ = (UniqueConstraint("version"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4)
+    version: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(200))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    release_type: Mapped[str] = mapped_column(String(16))
+    origin: Mapped[str] = mapped_column(String(16), default="github")
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    commit_sha: Mapped[str] = mapped_column(String(64))
+    approved_sha: Mapped[str | None] = mapped_column(String(64))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_by: Mapped[str | None] = mapped_column(String(36))
+    alembic_revision: Mapped[str | None] = mapped_column(String(64))
+    artifact_digest: Mapped[str | None] = mapped_column(String(128))
+    workflow_run_id: Mapped[str | None] = mapped_column(String(64))
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_by: Mapped[str | None] = mapped_column(String(36))
+    created_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class DeploymentRun(Base):
+    __tablename__ = "deployment_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4)
+    release_id: Mapped[str] = mapped_column(ForeignKey("release_records.id"), index=True)
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    stages: Mapped[list] = mapped_column(JSON, default=list)
+    log_excerpt: Mapped[str] = mapped_column(Text, default="")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    triggered_by: Mapped[str] = mapped_column(String(36))
+
+
+class WebhookDelivery(Base):
+    __tablename__ = "webhook_deliveries"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4)
+    delivery_id: Mapped[str] = mapped_column(String(128), unique=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+

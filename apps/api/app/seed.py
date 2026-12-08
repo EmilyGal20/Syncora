@@ -25,7 +25,7 @@ from .models import (
 )
 from .security import hash_password
 
-PERMISSIONS = [
+_PERMISSIONS = [
     "dashboard.view",
     "dashboard.manage",
     "users.view",
@@ -113,6 +113,11 @@ PERMISSIONS = [
 ]
 
 
+from .platform_permissions import PLATFORM_ONLY, PLATFORM_PERMISSIONS
+
+PERMISSIONS = _PERMISSIONS + PLATFORM_PERMISSIONS
+
+
 async def ensure_access_grants(db: AsyncSession, org: Organization, admin_role: Role, member_role: Role) -> None:
     existing_codes = set((await db.scalars(select(Permission.code))).all())
     db.add_all(
@@ -166,7 +171,7 @@ async def ensure_access_grants(db: AsyncSession, org: Organization, admin_role: 
                 effect="allow",
             )
             for p in permissions.values()
-            if p.id not in existing_admin
+            if p.id not in existing_admin and p.code not in PLATFORM_ONLY
         ]
     )
     member_codes = {
@@ -226,6 +231,53 @@ async def seed_default_app_notices(db: AsyncSession, org: Organization) -> None:
             target_ids=[],
         )
     )
+
+
+async def ensure_platform_grants(db: AsyncSession) -> None:
+    existing = set((await db.scalars(select(Permission.code))).all())
+    db.add_all(
+        [
+            Permission(code=code, group="Platform", description=code.replace(".", " ").title())
+            for code in PLATFORM_PERMISSIONS
+            if code not in existing
+        ]
+    )
+    await db.flush()
+    permissions = {
+        item.code: item
+        for item in (await db.scalars(select(Permission).where(Permission.code.in_(PLATFORM_PERMISSIONS)))).all()
+    }
+    admins = (await db.scalars(select(User).where(User.is_platform_admin.is_(True)))).all()
+    for admin in admins:
+        held = set(
+            (
+                await db.scalars(
+                    select(Permission.code)
+                    .join(AccessGrant, AccessGrant.permission_id == Permission.id)
+                    .where(
+                        AccessGrant.organization_id == admin.organization_id,
+                        AccessGrant.principal_type == "user",
+                        AccessGrant.principal_id == admin.id,
+                        AccessGrant.effect == "allow",
+                    )
+                )
+            ).all()
+        )
+        db.add_all(
+            [
+                AccessGrant(
+                    organization_id=admin.organization_id,
+                    principal_type="user",
+                    principal_id=admin.id,
+                    permission_id=permission.id,
+                    scope="ORGANIZATION",
+                    effect="allow",
+                )
+                for code, permission in permissions.items()
+                if code not in held
+            ]
+        )
+    await db.commit()
 
 
 async def seed(db: AsyncSession) -> None:

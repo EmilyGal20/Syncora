@@ -1,0 +1,45 @@
+{
+	email cosupport@syncora.life
+}
+
+# Local-only mode does not stop these services. The API rejects public Host names
+# using the direct connection, not X-Forwarded-For. Stopping a future tunnel does
+# not stop Syncora.
+
+syncora.life, www.syncora.life {
+	redir https://app.syncora.life{uri} permanent
+}
+
+app.syncora.life {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy web:8600
+}
+
+api.syncora.life {
+	encode gzip
+	request_body {
+		max_size 30MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy api:8500 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+		transport http {
+			read_timeout 60s
+			write_timeout 60s
+		}
+	}
+}

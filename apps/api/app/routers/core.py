@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 from ..audit import record_audit
 from ..database import get_db
 from ..dependencies import access_scope, current_user, permission_codes, require_permission
+from ..platform_permissions import PLATFORM_ONLY
 from ..models import (
     Dashboard,
     DashboardAssignment,
@@ -217,8 +218,10 @@ async def reset_user_password(
 
 
 @router.get("/permissions")
-async def permissions(_: User = Depends(require_permission("roles.manage")), db: AsyncSession = Depends(get_db)):
+async def permissions(actor: User = Depends(require_permission("roles.manage")), db: AsyncSession = Depends(get_db)):
     values = (await db.scalars(select(Permission).order_by(Permission.group, Permission.code))).all()
+    if not actor.is_platform_admin:
+        values = [item for item in values if item.code not in PLATFORM_ONLY]
     return [{"id": p.id, "code": p.code, "group": p.group, "description": p.description} for p in values]
 
 
@@ -242,7 +245,8 @@ async def roles(user: User = Depends(require_permission("roles.manage")), db: As
 async def create_role(
     body: RoleCreate, actor: User = Depends(require_permission("roles.manage")), db: AsyncSession = Depends(get_db)
 ):
-    perms = list((await db.scalars(select(Permission).where(Permission.code.in_(body.permission_codes)))).all())
+    codes = [code for code in body.permission_codes if code not in PLATFORM_ONLY]
+    perms = list((await db.scalars(select(Permission).where(Permission.code.in_(codes)))).all())
     role = Role(organization_id=actor.organization_id, name=body.name, description=body.description, permissions=perms)
     db.add(role)
     await db.commit()

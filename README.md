@@ -98,7 +98,7 @@ npm run test
 npm run test:e2e
 ```
 
-Run an API migration from `apps/api` with `..\..\.venv\Scripts\python.exe -m alembic upgrade head`. The audit service applies its EF Core migration in Development at startup.
+Run an API migration from `apps/api` with `..\..\.venv\Scripts\python.exe -m alembic upgrade head`. The audit service applies its EF Core migration at startup for PostgreSQL, including production. SQLite development still creates its local file when the audit process starts in Development.
 
 ## Repository Structure
 
@@ -107,7 +107,9 @@ apps/web                 React client and Playwright tests
 apps/api                 FastAPI API, migrations, seed, pytest tests
 apps/services            ASP.NET Core audit service
 docs                     Architecture and operations documentation
-docker-compose.yml       Complete local stack
+docker-compose.yml       Local stack (published development ports)
+docker-compose.prod.yml  Production stack (only 80 and 443 published)
+deploy/                  Caddy, backup, and restore
 ```
 
 ## Security Notes
@@ -123,6 +125,20 @@ The official source logo remains in `logos/`. Optimized transparent application 
 ## Git Workflow
 
 Create focused branches and commits, run the full verification suite, inspect `git diff`, and never commit `.env`, tokens, dependency folders, databases, or build output.
+
+## Local production
+
+`npm run production:start` serves the last published snapshot at `http://127.0.0.1:8700`. It does not use ports 8600, 8500, or 8501, and it does not read the development database. `npm run production:publish -- 0.1.1 "Title"` creates that snapshot from a clean Git commit. See `docs/LOCAL_OPERATION.md`.
+
+## Visibility and publishing
+
+Platform administrators open **Website & Domain** and **Publishing & Releases** from Platform administration. Private mode and maintenance are enforced by the API. Publish Update is refused on localhost. Pushes to GitHub do not deploy. See `docs/PUBLISHING.md` and `docs/ENVIRONMENTS.md`.
+
+## Production
+
+The public hostnames are `https://app.syncora.life` and `https://api.syncora.life`. PostgreSQL, MongoDB, and the audit service stay on the private Docker network. Local development is unchanged: `npm run dev` still uses ports 8600, 8500, and 8501.
+
+Follow `docs/DEPLOYMENT.md` before pointing GoDaddy at a server. Do not commit `.env.production`. Microsoft 365 mail records are listed in `docs/DNS_SETUP.md` and must be left in place.
 
 ## Troubleshooting
 

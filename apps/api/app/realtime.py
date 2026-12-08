@@ -47,5 +47,17 @@ class RealtimeHub:
         for user_id, socket in stale:
             self.disconnect(workspace_id, user_id, socket)
 
+    async def close_except(self, keep_user_ids: set[str]) -> None:
+        for workspace_id, users in list(self._connections.items()):
+            for user_id, sockets in list(users.items()):
+                if user_id in keep_user_ids:
+                    continue
+                for socket in list(sockets):
+                    try:
+                        await socket.close(code=4403)
+                    except Exception:
+                        pass
+                    self.disconnect(workspace_id, user_id, socket)
+
 
 realtime_hub = RealtimeHub()

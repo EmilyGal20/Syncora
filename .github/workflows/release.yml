@@ -1,0 +1,56 @@
+name: Publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Full commit SHA to publish
+        required: true
+      version:
+        description: MAJOR.MINOR.PATCH
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+      - name: Refuse to deploy an unspecified commit
+        run: |
+          test "${{ inputs.commit_sha }}" = "$(git rev-parse HEAD)"
+          echo "${{ inputs.version }}" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: python -m pip install -r apps/api/requirements.txt
+      - run: python -m pytest apps/api/tests -q
+      - run: npm --prefix apps/web ci
+      - run: npm --prefix apps/web test -- --run
+      - name: Build the frontend for the production domains
+        run: npm --prefix apps/web run build
+        env:
+          VITE_API_BASE_URL: https://api.syncora.life
+          VITE_APP_URL: https://app.syncora.life
+      - run: dotnet build apps/services/Syncora.Audit/Syncora.Audit.csproj -c Release
+      - name: Stop unless a production host is configured
+        run: |
+          if [ -z "${DEPLOY_HOST}" ]; then
+            echo "DEPLOY_HOST is not configured. The build was validated and nothing was deployed."
+            exit 1
+          fi
+          echo "Deployment host is configured. Add the reviewed deploy commands for that host in this job before using it."
+          exit 1
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
